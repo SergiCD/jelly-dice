@@ -24,7 +24,7 @@ export function upwardFaceValue(rotation: {
     rotation.w,
   );
 
-  let highest = FACE_NORMALS[0];
+  let highest: (typeof FACE_NORMALS)[number] = FACE_NORMALS[0];
   let highestDot = -Infinity;
 
   for (const face of FACE_NORMALS) {

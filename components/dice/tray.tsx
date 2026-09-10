@@ -1,64 +1,54 @@
-import { RoundedBox } from '@react-three/drei';
-import { CuboidCollider, RigidBody } from '@react-three/rapier';
+import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 
-function TrayMaterial() {
-  return <meshStandardMaterial color="#252a3e" roughness={0.5} metalness={0.08} />;
-}
+import { TRAY_CENTER_X, TRAY_RADIUS } from './scene-config';
+
+const WALL_SEGMENTS = 32;
+const WALL_RADIUS = TRAY_RADIUS - 0.08;
+const WALL_HALF_LENGTH = (Math.PI * WALL_RADIUS) / WALL_SEGMENTS;
 
 export function Tray() {
   return (
-    <RigidBody type="fixed" colliders={false} friction={0.9} restitution={0.08}>
-      <CuboidCollider args={[5, 0.18, 4]} position={[0, -0.18, 0]} />
-      <CuboidCollider args={[0.2, 0.45, 4]} position={[-5, 0.25, 0]} />
-      <CuboidCollider args={[0.2, 0.45, 4]} position={[5, 0.25, 0]} />
-      <CuboidCollider args={[5, 0.45, 0.2]} position={[0, 0.25, -4]} />
-      <CuboidCollider args={[5, 0.45, 0.2]} position={[0, 0.25, 4]} />
+    <RigidBody
+      type="fixed"
+      colliders={false}
+      friction={0.92}
+      restitution={0.08}
+      position={[TRAY_CENTER_X, 0, 0]}
+    >
+      <CylinderCollider args={[0.14, TRAY_RADIUS]} position={[0, -0.14, 0]} />
+      {Array.from({ length: WALL_SEGMENTS }, (_, index) => {
+        const angle = (index / WALL_SEGMENTS) * Math.PI * 2;
+        return (
+          <CuboidCollider
+            key={index}
+            args={[WALL_HALF_LENGTH, 0.42, 0.12]}
+            position={[
+              Math.cos(angle) * WALL_RADIUS,
+              0.34,
+              Math.sin(angle) * WALL_RADIUS,
+            ]}
+            rotation={[0, Math.PI / 2 - angle, 0]}
+          />
+        );
+      })}
 
-      <RoundedBox
-        args={[10.5, 0.42, 8.5]}
-        radius={0.34}
-        smoothness={5}
-        position={[0, -0.31, 0]}
-        receiveShadow
-      >
-        <meshStandardMaterial color="#171a2b" roughness={0.7} metalness={0.04} />
-      </RoundedBox>
-      <mesh position={[0, -0.075, 0]} receiveShadow>
-        <boxGeometry args={[9.95, 0.08, 7.95]} />
-        <meshStandardMaterial color="#30364d" roughness={0.72} metalness={0.02} />
+      <mesh position={[0, -0.16, 0]} receiveShadow>
+        <cylinderGeometry args={[TRAY_RADIUS, TRAY_RADIUS, 0.3, 128]} />
+        <meshStandardMaterial color="#ffffff" roughness={0.86} metalness={0} />
       </mesh>
-      <RoundedBox
-        args={[0.36, 0.78, 8.44]}
-        radius={0.16}
-        smoothness={4}
-        position={[-5.08, 0.12, 0]}
-      >
-        <TrayMaterial />
-      </RoundedBox>
-      <RoundedBox
-        args={[0.36, 0.78, 8.44]}
-        radius={0.16}
-        smoothness={4}
-        position={[5.08, 0.12, 0]}
-      >
-        <TrayMaterial />
-      </RoundedBox>
-      <RoundedBox
-        args={[10.44, 0.78, 0.36]}
-        radius={0.16}
-        smoothness={4}
-        position={[0, 0.12, -4.08]}
-      >
-        <TrayMaterial />
-      </RoundedBox>
-      <RoundedBox
-        args={[10.44, 0.78, 0.36]}
-        radius={0.16}
-        smoothness={4}
-        position={[0, 0.12, 4.08]}
-      >
-        <TrayMaterial />
-      </RoundedBox>
+      <mesh position={[0, 0.018, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[TRAY_RADIUS - 0.03, 0.055, 14, 160]} />
+        <meshStandardMaterial color="#dedee3" roughness={0.72} />
+      </mesh>
+      <mesh position={[0, -0.08, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[TRAY_RADIUS + 0.12, 0.07, 14, 160]} />
+        <meshStandardMaterial
+          color="#ececf0"
+          roughness={0.7}
+          transparent
+          opacity={0.75}
+        />
+      </mesh>
     </RigidBody>
   );
 }

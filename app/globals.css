@@ -29,21 +29,21 @@
 }
 
 :root {
-  color-scheme: dark;
-  --background: #090b16;
-  --foreground: #f5f4ff;
-  --primary: #b8ff5c;
-  --primary-foreground: #111809;
-  --secondary: #24283c;
-  --secondary-foreground: #f5f4ff;
-  --muted: #1a1d30;
-  --muted-foreground: #a8a8bc;
-  --accent: #b978ff;
-  --accent-foreground: #100a18;
-  --border: rgb(255 255 255 / 14%);
-  --input: rgb(255 255 255 / 12%);
-  --ring: #b8ff5c;
-  --destructive: #ff6b7a;
+  color-scheme: light;
+  --background: #f5f5f7;
+  --foreground: #1d1d1f;
+  --primary: #1d1d1f;
+  --primary-foreground: #ffffff;
+  --secondary: #e8e8ed;
+  --secondary-foreground: #1d1d1f;
+  --muted: #eeeef2;
+  --muted-foreground: #6e6e73;
+  --accent: #ff7599;
+  --accent-foreground: #1d1d1f;
+  --border: #d2d2d7;
+  --input: #d2d2d7;
+  --ring: #0071e3;
+  --destructive: #bb3450;
   --radius: 0.75rem;
 }
 
@@ -63,5 +63,28 @@
 
   button {
     -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@keyframes result-settle {
+  0% {
+    transform: scale(0.9);
+    background-color: rgb(255 118 155 / 18%);
+  }
+  52% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.result-chip--settled {
+  animation: result-settle 520ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-chip--settled {
+    animation: none;
   }
 }

@@ -16,6 +16,7 @@ export const metadata: Metadata = {
   title: 'Jelly Dice — Physics Prototype',
   description:
     'A tactile WebGL jelly die powered by React Three Fiber and Rapier physics.',
+  icons: { icon: '/favicon.svg' },
   openGraph: {
     title: 'Jelly Dice — Physics Prototype',
     description:
@@ -39,6 +40,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
+        suppressHydrationWarning
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         {children}
