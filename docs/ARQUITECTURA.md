@@ -27,9 +27,12 @@ components/
   ui/                      Componentes genéricos de la plantilla
 scripts/
   test-physics.mjs          Pruebas sin navegador usando Rapier
+  build-vercel.mjs          Exportación estática y validación de recursos
 public/                    Favicon e imagen social existentes
 .openai/hosting.json        Asociación con el sitio y bindings
 vite.config.ts             vinext, CSS, Sites y Cloudflare
+next.config.ts             Exportación estática solo para Vercel
+vercel.json                Comando de build y directorio público de Vercel
 ```
 
 La carpeta `components/ui/` contiene más componentes que los utilizados por el
@@ -278,10 +281,33 @@ No hay pruebas E2E automatizadas ni integración continua configuradas actualmen
 
 ## Desarrollo y publicación
 
-El build utiliza vinext, Vite y los plugins de Sites/Cloudflare de
-[vite.config.ts](../vite.config.ts). Conserva esa configuración al modificar
-el proyecto. La salida `dist/server/index.js` corresponde al Worker;
-`npm start` usa la configuración generada de Wrangler para previsualizarla localmente.
+Hay dos destinos de compilación en [vite.config.ts](../vite.config.ts):
+
+| Comando                | Destino          | Salida publicada                                 |
+| ---------------------- | ---------------- | ------------------------------------------------ |
+| `npm run build`        | Sites/Cloudflare | Worker `dist/server/index.js` y recursos cliente |
+| `npm run build:vercel` | Vercel           | Web estática en `dist/client/`, con `index.html` |
+
+El build predeterminado conserva vinext, Vite y los plugins de Sites/Cloudflare.
+`npm start` usa la configuración generada de Wrangler para previsualizarlo
+localmente. Ambos builds escriben en `dist/`; no ejecutarlos simultáneamente y
+repetir `npm run build` antes de usar Wrangler si el último build fue para Vercel.
+
+El script [build-vercel.mjs](../scripts/build-vercel.mjs) ejecuta vinext con
+`JELLY_DEPLOY_TARGET=vercel`. Esa condición desactiva los plugins de hosting de
+Sites/Cloudflare y activa `output: 'export'` en `next.config.ts`. No modifica
+la aplicación, el identificador de Sites ni sus bindings. Al terminar comprueba
+el HTML de entrada y los recursos locales referenciados en él: si falta alguno,
+falla el build en lugar de publicar una salida incompleta.
+
+[vercel.json](../vercel.json) selecciona el framework Other, `npm ci`, el script
+de exportación y `dist/client` como directorio público. La Root Directory en el
+panel debe ser la raíz del repositorio. Con la integración Git y `main` como
+rama de producción, Vercel despliega los pushes a esa rama.
+
+La exportación es adecuada porque la simulación y los controles son de cliente;
+no hay APIs de servidor ni persistencia. Si se incorporan rutas dinámicas o APIs
+que necesiten servidor, habrá que adoptar un adaptador compatible con Vercel.
 
 La compilación y el push no publican en Sites. Para una publicación, validar la
 revisión, reutilizar el sitio de `.openai/hosting.json`, preparar su salida y

@@ -69,14 +69,14 @@ válida, aunque los dados estén colocados con el uno hacia arriba.
 
 ## Tecnología y arquitectura
 
-| Capa                     | Tecnología                          | Responsabilidad                                          |
-| ------------------------ | ----------------------------------- | -------------------------------------------------------- |
-| Interfaz                 | React 19 + TypeScript               | Controles, estado y resultados accesibles.               |
-| Escena                   | React Three Fiber + Three.js + Drei | Cámara, geometría, materiales, luces y sombras.          |
-| Física                   | Rapier + React Three Rapier         | Colisiones, impulsos, reposo y orientación.              |
-| Estilos                  | Tailwind CSS 4 + CSS + Base UI      | Diseño responsive y componentes de interfaz.             |
-| Desarrollo y compilación | vinext + Vite                       | Estructura de rutas compatible con App Router y bundles. |
-| Hosting preparado        | Sites + Cloudflare Workers          | Empaquetado y ejecución del sitio publicado.             |
+| Capa                     | Tecnología                                   | Responsabilidad                                          |
+| ------------------------ | -------------------------------------------- | -------------------------------------------------------- |
+| Interfaz                 | React 19 + TypeScript                        | Controles, estado y resultados accesibles.               |
+| Escena                   | React Three Fiber + Three.js + Drei          | Cámara, geometría, materiales, luces y sombras.          |
+| Física                   | Rapier + React Three Rapier                  | Colisiones, impulsos, reposo y orientación.              |
+| Estilos                  | Tailwind CSS 4 + CSS + Base UI               | Diseño responsive y componentes de interfaz.             |
+| Desarrollo y compilación | vinext + Vite                                | Estructura de rutas compatible con App Router y bundles. |
+| Hosting preparado        | Vercel estático / Sites + Cloudflare Workers | Dos compilaciones para el mismo experimento.             |
 
 Aunque hay archivos como `next.config.ts` e imports `next/*`, los scripts ejecutan
 **vinext**, no el servidor de Next.js.
@@ -87,15 +87,16 @@ La regla principal es separar **estado de interfaz**, **simulación física** y
 
 ## Comandos
 
-| Comando                                            | Para qué sirve                                                                             |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `npm run dev`                                      | Servidor de desarrollo con recarga de cambios.                                             |
-| `npm run build`                                    | Compila el proyecto y genera la salida en `dist/`.                                         |
-| `npm start`                                        | Ejecuta la salida compilada localmente con Wrangler; requiere un build previo. No publica. |
-| `npm run test:physics`                             | Ejecuta 168 simulaciones con semillas y comprobaciones de física.                          |
-| `npm run lint`                                     | Analiza todo el repositorio con Oxlint.                                                    |
-| `npm run format -- README.md docs/ARQUITECTURA.md` | Formatea esos archivos con Oxfmt.                                                          |
-| `npx tsc --noEmit --incremental false`             | Comprueba los tipos sin generar archivos.                                                  |
+| Comando                                            | Para qué sirve                                                                          |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `npm run dev`                                      | Servidor de desarrollo con recarga de cambios.                                          |
+| `npm run build`                                    | Compila para Sites/Cloudflare y genera la salida en `dist/`.                            |
+| `npm run build:vercel`                             | Exporta y verifica la web estática en `dist/client/` para Vercel.                       |
+| `npm start`                                        | Previsualiza con Wrangler; requiere `npm run build`, no el build de Vercel. No publica. |
+| `npm run test:physics`                             | Ejecuta 168 simulaciones con semillas y comprobaciones de física.                       |
+| `npm run lint`                                     | Analiza todo el repositorio con Oxlint.                                                 |
+| `npm run format -- README.md docs/ARQUITECTURA.md` | Formatea esos archivos con Oxfmt.                                                       |
+| `npx tsc --noEmit --incremental false`             | Comprueba los tipos sin generar archivos.                                               |
 
 Antes de enviar cambios:
 
@@ -122,7 +123,30 @@ su código esté en GitHub.
 La configuración del sitio existente está en
 [.openai/hosting.json](.openai/hosting.json). Sus bindings D1 y R2 están desactivados.
 No crees otro sitio ni sustituyas su identificador para actualizar este proyecto.
-No se incluye un workflow de despliegue automático en este repositorio.
+No se incluye un workflow de GitHub Actions en este repositorio.
+
+### Vercel
+
+[vercel.json](vercel.json) define la instalación con `npm ci`, la compilación con
+`npm run build:vercel` y el directorio público `dist/client`. El framework se fija
+a `null` (Other): esta aplicación usa vinext, no el build estándar de Next.js.
+En Vercel, la **Root Directory debe ser la raíz del repositorio**, sin subcarpeta.
+Con la integración Git conectada y `main` como rama de producción, cada push a
+esa rama inicia un despliegue en Vercel; no publica en Sites.
+
+El script configura `JELLY_DEPLOY_TARGET=vercel` solo para su proceso de compilación;
+no hace falta añadir esa variable en el panel. Exporta el HTML y los recursos y
+comprueba que existan antes de dar el build por terminado. La física, los
+materiales y la interacción siguen ejecutándose en el navegador.
+
+Ambas compilaciones reutilizan `dist/`: ejecútalas por separado. La salida estática
+no incluye un servidor ni bindings de Cloudflare. Si se añaden APIs o funciones
+que requieran ejecución en servidor, habrá que revisar este modo de despliegue.
+
+Si Vercel muestra **Ready** pero devuelve **404**, comprueba que el despliegue
+corresponda al commit con esta configuración y que la raíz del proyecto sea
+correcta. Un build terminado no garantiza que se hayan publicado una página de
+entrada y sus recursos.
 
 No se deben subir `node_modules/`, `dist/`, archivos `.env*`, credenciales
 ni estado local de Wrangler. Están cubiertos por [.gitignore](.gitignore).
