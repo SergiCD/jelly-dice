@@ -1,141 +1,70 @@
 import type { DiceStyleId } from './dice-styles';
 
 let audioContext: AudioContext | null = null;
-let lastCollisionSoundAt = 0;
-
-type SoundKind = 'tap' | 'collision' | 'settle';
-
+let enabled = true;
+let lastSoundAt = -Infinity;
+export function setFeedbackEnabled(value: boolean) {
+  enabled = value;
+}
 export function prepareFeedback() {
-  if (typeof window === 'undefined') return;
-
-  audioContext ??= new window.AudioContext();
-  if (audioContext.state === 'suspended') {
-    void audioContext.resume();
+  if (!enabled || typeof window === 'undefined' || !window.AudioContext) return;
+  try {
+    audioContext ??= new window.AudioContext();
+    if (audioContext.state === 'suspended')
+      void audioContext.resume().catch(() => {});
+  } catch {
+    /* Audio is optional; physics must work without it. */
   }
 }
-
-function playTone({
-  type,
-  frequency,
-  endFrequency,
-  duration,
-  volume,
-  delay = 0,
-}: {
-  type: OscillatorType;
-  frequency: number;
-  endFrequency: number;
-  duration: number;
-  volume: number;
-  delay?: number;
-}) {
-  if (!audioContext) return;
-
-  const startsAt = audioContext.currentTime + delay;
+const timbres: Record<
+  DiceStyleId,
+  { frequency: number; end: number; duration: number; type: OscillatorType }
+> = {
+  jelly: { frequency: 158, end: 76, duration: 0.19, type: 'sine' },
+  glass: { frequency: 1540, end: 1180, duration: 0.19, type: 'sine' },
+  chrome: { frequency: 760, end: 470, duration: 0.1, type: 'triangle' },
+  marble: { frequency: 230, end: 160, duration: 0.07, type: 'triangle' },
+  ice: { frequency: 980, end: 530, duration: 0.13, type: 'sine' },
+  rubber: { frequency: 112, end: 56, duration: 0.075, type: 'sine' },
+  porcelain: { frequency: 1140, end: 960, duration: 0.15, type: 'sine' },
+};
+function play(style: DiceStyleId, intensity: number, pitch = 0) {
+  if (!enabled || !audioContext || audioContext.state !== 'running') return;
+  const now = performance.now();
+  if (now - lastSoundAt < 65) return;
+  lastSoundAt = now;
+  const sound = timbres[style];
+  const start = audioContext.currentTime;
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
-
-  oscillator.type = type;
-  oscillator.frequency.setValueAtTime(frequency, startsAt);
+  oscillator.type = sound.type;
+  oscillator.frequency.setValueAtTime(sound.frequency + pitch * 7, start);
   oscillator.frequency.exponentialRampToValueAtTime(
-    endFrequency,
-    startsAt + duration,
+    sound.end + pitch * 3,
+    start + sound.duration,
   );
-  gain.gain.setValueAtTime(0.0001, startsAt);
-  gain.gain.exponentialRampToValueAtTime(volume, startsAt + 0.006);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startsAt + duration);
-
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(
+    Math.max(0.001, Math.min(1, intensity) * 0.045),
+    start + 0.005,
+  );
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + sound.duration);
   oscillator.connect(gain);
   gain.connect(audioContext.destination);
-  oscillator.start(startsAt);
-  oscillator.stop(startsAt + duration + 0.01);
+  oscillator.onended = () => {
+    oscillator.disconnect();
+    gain.disconnect();
+  };
+  oscillator.start(start);
+  oscillator.stop(start + sound.duration + 0.01);
 }
-
-function playMaterialSound(
-  style: DiceStyleId,
-  intensity: number,
-  kind: SoundKind,
-  pitchOffset = 0,
-) {
-  prepareFeedback();
-  if (!audioContext) return;
-
-  const strength = Math.min(1, Math.max(0.18, intensity));
-  const kindVolume = kind === 'tap' ? 0.75 : kind === 'settle' ? 0.68 : 1;
-  const volume = strength * kindVolume;
-
-  if (style === 'metal') {
-    playTone({
-      type: 'triangle',
-      frequency: 760 + pitchOffset * 9,
-      endFrequency: 470 + pitchOffset * 5,
-      duration: kind === 'settle' ? 0.12 : 0.085,
-      volume: 0.04 * volume,
-    });
-    playTone({
-      type: 'sine',
-      frequency: 1280 + pitchOffset * 14,
-      endFrequency: 920 + pitchOffset * 8,
-      duration: 0.055,
-      volume: 0.018 * volume,
-      delay: 0.004,
-    });
-    return;
-  }
-
-  if (style === 'water') {
-    playTone({
-      type: 'sine',
-      frequency: 330 + pitchOffset * 4,
-      endFrequency: 145 + pitchOffset * 2,
-      duration: kind === 'settle' ? 0.24 : 0.18,
-      volume: 0.055 * volume,
-    });
-    playTone({
-      type: 'sine',
-      frequency: 560 + pitchOffset * 5,
-      endFrequency: 250 + pitchOffset * 2,
-      duration: 0.13,
-      volume: 0.018 * volume,
-      delay: 0.025,
-    });
-    return;
-  }
-
-  playTone({
-    type: 'sine',
-    frequency: 158 + pitchOffset * 3,
-    endFrequency: 76 + pitchOffset,
-    duration: kind === 'settle' ? 0.24 : 0.145,
-    volume: 0.065 * volume,
-  });
-  playTone({
-    type: 'sine',
-    frequency: 235 + pitchOffset * 3,
-    endFrequency: 112 + pitchOffset,
-    duration: 0.11,
-    volume: 0.02 * volume,
-    delay: 0.012,
-  });
-}
-
 export function playDieTapFeedback(style: DiceStyleId) {
-  playMaterialSound(style, 0.62, 'tap');
+  prepareFeedback();
+  play(style, 0.55);
 }
-
 export function playDieImpactFeedback(style: DiceStyleId, speed: number) {
-  if (speed < 1.05 || typeof window === 'undefined') return;
-
-  const now = performance.now();
-  if (now - lastCollisionSoundAt < 55) return;
-  lastCollisionSoundAt = now;
-
-  playMaterialSound(style, 0.2 + speed * 0.105, 'collision');
+  if (speed > 1.05) play(style, 0.2 + speed * 0.09);
 }
-
-export function playSettleFeedback(valueTotal: number, style: DiceStyleId) {
-  if (typeof window === 'undefined') return;
-
-  navigator.vibrate?.([12, 24, 18]);
-  playMaterialSound(style, 0.66, 'settle', valueTotal % 6);
+export function playSettleFeedback(total: number, style: DiceStyleId) {
+  play(style, 0.6, total % 6);
 }

@@ -1,9 +1,24 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+} from 'react';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame, type ThreeElements } from '@react-three/fiber';
-import { Vector3, type Group } from 'three';
+import {
+  MeshStandardMaterial,
+  SphereGeometry,
+  Vector3,
+  type Group,
+} from 'three';
 
 import { getDiceStyle, type DiceStyleId } from './dice-styles';
+import { textureShader } from './material-texture';
+
+const pipGeometry = new SphereGeometry(0.105, 16, 10);
+const bubbleGeometry = new SphereGeometry(1, 12, 8);
 
 type Pip = [number, number];
 
@@ -43,19 +58,24 @@ const PIP_LAYOUTS: Record<number, Pip[]> = {
 
 type FaceProps = {
   value: number;
-  color: string;
+  material: MeshStandardMaterial;
+  depth: number;
   position: [number, number, number];
   rotation: [number, number, number];
 };
 
-function FacePips({ value, color, position, rotation }: FaceProps) {
+function FacePips({ value, material, depth, position, rotation }: FaceProps) {
   return (
     <group position={position} rotation={rotation}>
       {PIP_LAYOUTS[value].map(([x, y], index) => (
-        <mesh key={index} position={[x, y, 0]} scale={[1, 1, 0.42]}>
-          <sphereGeometry args={[0.105, 24, 16]} />
-          <meshStandardMaterial color={color} roughness={0.4} />
-        </mesh>
+        <mesh
+          key={index}
+          position={[x, y, 0]}
+          scale={[1, 1, depth]}
+          geometry={pipGeometry}
+          material={material}
+          dispose={null}
+        />
       ))}
     </group>
   );
@@ -78,24 +98,40 @@ export type JellyDieVisualHandle = {
 
 type JellyDieVisualProps = Omit<ThreeElements['group'], 'ref'> & {
   jellyStyle: DiceStyleId;
+  reducedMotion: boolean;
 };
 
 export const JellyDieVisual = forwardRef<
   JellyDieVisualHandle,
   JellyDieVisualProps
->(function JellyDieVisual({ jellyStyle, ...props }, ref) {
+>(function JellyDieVisual({ jellyStyle, reducedMotion, ...props }, ref) {
   const group = useRef<Group>(null);
   const shell = useRef<Group>(null);
   const wobbleStrength = useRef(0);
   const wobblePhase = useRef(0);
   const impactDirection = useRef(new Vector3(0, 1, 0));
   const targetScale = useRef(new Vector3(1, 1, 1));
-  const palette = getDiceStyle(jellyStyle);
+  const preset = getDiceStyle(jellyStyle);
+  const palette = preset.visualConfig;
+  const pipMaterial = useMemo(
+    () =>
+      new MeshStandardMaterial({
+        color: palette.pip,
+        roughness: preset.pipStyle === 'frosted' ? 0.75 : 0.24,
+      }),
+    [palette.pip, preset.pipStyle],
+  );
+  useEffect(() => () => pipMaterial.dispose(), [pipMaterial]);
+  const surfaceShader = useMemo(
+    () => textureShader(palette.texture),
+    [palette.texture],
+  );
+  const pipDepth = preset.pipStyle === 'embedded' ? 0.24 : 0.09;
 
   useImperativeHandle(ref, () => ({
     impact(direction = [0, 1, 0], strength = 0.28) {
       wobbleStrength.current = Math.min(
-        0.62,
+        0.78,
         wobbleStrength.current + strength,
       );
       impactDirection.current.set(...direction).normalize();
@@ -105,6 +141,7 @@ export const JellyDieVisual = forwardRef<
 
   useFrame((state, delta) => {
     if (!group.current) return;
+    delta = Math.min(delta, 0.05);
 
     wobblePhase.current += delta * palette.wobbleFrequency;
     wobbleStrength.current *= Math.exp(-delta * palette.wobbleDecay);
@@ -112,19 +149,19 @@ export const JellyDieVisual = forwardRef<
     const impactWobble =
       Math.sin(wobblePhase.current) *
       wobbleStrength.current *
-      palette.deformation;
+      palette.deformation *
+      (reducedMotion ? 0.15 : 1);
     const breathing =
-      Math.sin(state.clock.elapsedTime * 1.55) * 0.009 * palette.breathing;
+      Math.sin(state.clock.elapsedTime * 1.55) *
+      0.012 *
+      palette.breathing *
+      (reducedMotion ? 0 : 1);
     const impactAxis = impactDirection.current;
 
-    const x =
-      1 + impactWobble * (0.2 - Math.abs(impactAxis.x) * 0.52) + breathing;
+    const x = 1 + impactWobble * (0.28 - impactAxis.x ** 2 * 0.84) + breathing;
     const y =
-      1 +
-      impactWobble * (0.2 - Math.abs(impactAxis.y) * 0.52) +
-      breathing * 0.7;
-    const z =
-      1 + impactWobble * (0.2 - Math.abs(impactAxis.z) * 0.52) + breathing;
+      1 + impactWobble * (0.28 - impactAxis.y ** 2 * 0.84) - breathing * 2;
+    const z = 1 + impactWobble * (0.28 - impactAxis.z ** 2 * 0.84) + breathing;
 
     // Preserve the apparent volume while stretching or compressing the jelly.
     const volumeCorrection = Math.cbrt(1 / Math.max(0.42, x * y * z));
@@ -136,7 +173,11 @@ export const JellyDieVisual = forwardRef<
     group.current.scale.lerp(targetScale.current, 1 - Math.exp(-delta * 15));
 
     if (shell.current) {
-      const residual = wobbleStrength.current * 0.035 * palette.deformation;
+      const residual =
+        wobbleStrength.current *
+        0.06 *
+        palette.deformation *
+        (reducedMotion ? 0.15 : 1);
       shell.current.rotation.set(
         Math.sin(wobblePhase.current * 0.82) * residual * impactAxis.z,
         Math.sin(wobblePhase.current * 0.68) * residual * impactAxis.y,
@@ -151,98 +192,88 @@ export const JellyDieVisual = forwardRef<
         <RoundedBox
           args={[1.8, 1.8, 1.8]}
           radius={palette.radius}
-          smoothness={12}
+          smoothness={5}
           castShadow
         >
           <meshPhysicalMaterial
+            key={jellyStyle}
+            onBeforeCompile={surfaceShader}
+            customProgramCacheKey={() => palette.texture}
             color={palette.shell}
             transmission={palette.transmission}
             thickness={palette.thickness}
+            attenuationColor={palette.shell}
+            attenuationDistance={jellyStyle === 'jelly' ? 1.2 : 4}
             roughness={palette.roughness}
             metalness={palette.metalness}
             ior={palette.ior}
             clearcoat={palette.clearcoat}
             clearcoatRoughness={palette.clearcoatRoughness}
-            transparent={palette.opacity < 1}
-            opacity={palette.opacity}
+            envMapIntensity={1.25}
           />
         </RoundedBox>
 
-        {jellyStyle === 'water' ? (
-          <RoundedBox args={[1.58, 1.58, 1.58]} radius={0.42} smoothness={10}>
-            <meshPhysicalMaterial
-              color="#54cfff"
-              transmission={0.76}
-              thickness={1.1}
-              roughness={0.035}
-              ior={1.333}
-              clearcoat={0.8}
-              transparent
-              opacity={0.24}
-            />
-          </RoundedBox>
-        ) : null}
-      </group>
+        {palette.bubbleOpacity > 0
+          ? BUBBLES.map((bubble, index) => (
+              <mesh
+                key={index}
+                position={bubble.position}
+                scale={bubble.scale}
+                geometry={bubbleGeometry}
+              >
+                <meshStandardMaterial
+                  color={palette.bubble}
+                  roughness={0.28}
+                  transparent
+                  opacity={palette.bubbleOpacity}
+                />
+              </mesh>
+            ))
+          : null}
 
-      <mesh position={[-0.31, 0.38, 0.73]} scale={[0.72, 0.2, 0.04]}>
-        <sphereGeometry args={[0.44, 28, 18]} />
-        <meshBasicMaterial
-          color="#ffffff"
-          transparent
-          opacity={palette.highlightOpacity}
+        <FacePips
+          value={1}
+          material={pipMaterial}
+          depth={pipDepth}
+          position={[0, 0.906, 0]}
+          rotation={[-Math.PI / 2, 0, 0]}
         />
-      </mesh>
-
-      {palette.bubbleOpacity > 0
-        ? BUBBLES.map((bubble, index) => (
-            <mesh key={index} position={bubble.position} scale={bubble.scale}>
-              <sphereGeometry args={[1, 20, 14]} />
-              <meshStandardMaterial
-                color={palette.bubble}
-                roughness={0.28}
-                transparent
-                opacity={palette.bubbleOpacity}
-              />
-            </mesh>
-          ))
-        : null}
-
-      <FacePips
-        value={1}
-        color={palette.pip}
-        position={[0, 0.906, 0]}
-        rotation={[-Math.PI / 2, 0, 0]}
-      />
-      <FacePips
-        value={6}
-        color={palette.pip}
-        position={[0, -0.906, 0]}
-        rotation={[Math.PI / 2, 0, 0]}
-      />
-      <FacePips
-        value={2}
-        color={palette.pip}
-        position={[0, 0, 0.906]}
-        rotation={[0, 0, 0]}
-      />
-      <FacePips
-        value={5}
-        color={palette.pip}
-        position={[0, 0, -0.906]}
-        rotation={[0, Math.PI, 0]}
-      />
-      <FacePips
-        value={3}
-        color={palette.pip}
-        position={[0.906, 0, 0]}
-        rotation={[0, Math.PI / 2, 0]}
-      />
-      <FacePips
-        value={4}
-        color={palette.pip}
-        position={[-0.906, 0, 0]}
-        rotation={[0, -Math.PI / 2, 0]}
-      />
+        <FacePips
+          value={6}
+          material={pipMaterial}
+          depth={pipDepth}
+          position={[0, -0.906, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+        />
+        <FacePips
+          value={2}
+          material={pipMaterial}
+          depth={pipDepth}
+          position={[0, 0, 0.906]}
+          rotation={[0, 0, 0]}
+        />
+        <FacePips
+          value={5}
+          material={pipMaterial}
+          depth={pipDepth}
+          position={[0, 0, -0.906]}
+          rotation={[0, Math.PI, 0]}
+        />
+        <FacePips
+          value={3}
+          material={pipMaterial}
+          depth={pipDepth}
+          position={[0.906, 0, 0]}
+          rotation={[0, Math.PI / 2, 0]}
+        />
+        <FacePips
+          value={4}
+          material={pipMaterial}
+          depth={pipDepth}
+          position={[-0.906, 0, 0]}
+          rotation={[0, -Math.PI / 2, 0]}
+        />
+      </group>
     </group>
   );
 });

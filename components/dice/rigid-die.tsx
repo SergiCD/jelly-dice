@@ -1,181 +1,94 @@
 import { useEffect, useRef } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import {
-  CuboidCollider,
+  RoundCuboidCollider,
   RigidBody,
+  useBeforePhysicsStep,
   type CollisionEnterPayload,
   type RapierRigidBody,
 } from '@react-three/rapier';
 import { Quaternion, Vector3 } from 'three';
-
-import { upwardFaceValue } from './dice-math';
-import type { DiceStyleId } from './dice-styles';
+import { getDiceStyle, type DiceStyleId } from './dice-styles';
 import { JellyDieVisual, type JellyDieVisualHandle } from './jelly-die-visual';
+import { COLLIDER_RADIUS, DIE_HALF_EXTENT } from './scene-config';
+import { resetBody } from './dice-simulation';
 
 type RigidDieProps = {
   dieIndex: number;
+  diceCount: number;
   jellyStyle: DiceStyleId;
   initialPosition: [number, number, number];
-  rollRequest: number;
-  resetRequest: number;
-  onRollStart: (dieIndex: number) => void;
-  onDieImpact: (dieIndex: number, speed: number) => void;
-  onDieTap: (dieIndex: number) => void;
-  onSettled: (dieIndex: number, value: number) => void;
+  reducedMotion: boolean;
+  register: (index: number, body: RapierRigidBody | null) => void;
+  onDieImpact: (speed: number) => void;
+  onDieTap: () => void;
 };
-
-const IDENTITY_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
-
-function randomSigned(minimum: number, maximum: number) {
-  const magnitude = minimum + Math.random() * (maximum - minimum);
-  return magnitude * (Math.random() < 0.5 ? -1 : 1);
-}
 
 export function RigidDie({
   dieIndex,
+  diceCount,
   jellyStyle,
   initialPosition,
-  rollRequest,
-  resetRequest,
-  onRollStart,
+  reducedMotion,
+  register,
   onDieImpact,
   onDieTap,
-  onSettled,
 }: RigidDieProps) {
   const body = useRef<RapierRigidBody>(null);
   const visual = useRef<JellyDieVisualHandle>(null);
-  const hasMounted = useRef(false);
-  const isRolling = useRef(false);
-  const processedRollRequest = useRef(rollRequest);
-  const scratchPosition = useRef(new Vector3());
-  const scratchDirection = useRef(new Vector3());
-  const scratchQuaternion = useRef(new Quaternion());
-
-  const directionInDieSpace = (direction: Vector3) => {
-    const rotation = body.current?.rotation();
-    if (!rotation) return direction.normalize();
-
-    scratchQuaternion.current
-      .set(rotation.x, rotation.y, rotation.z, rotation.w)
-      .invert();
-    return direction.applyQuaternion(scratchQuaternion.current).normalize();
-  };
+  const direction = useRef(new Vector3());
+  const quaternion = useRef(new Quaternion());
+  const speedBeforeStep = useRef(0);
+  const preset = getDiceStyle(jellyStyle);
+  const physics = preset.physicsConfig;
 
   useEffect(() => {
-    if (!hasMounted.current) {
-      hasMounted.current = true;
-      return;
-    }
-
-    const die = body.current;
-    if (!die) return;
-
-    die.setTranslation(
-      { x: initialPosition[0], y: initialPosition[1], z: initialPosition[2] },
-      true,
-    );
-    die.setRotation(IDENTITY_ROTATION, true);
-    die.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    die.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    die.sleep();
-    isRolling.current = false;
-    visual.current?.impact([0, 1, 0], 0.12);
-  }, [initialPosition, resetRequest]);
+    register(dieIndex, body.current);
+    // Rapier's callback ref is not cleared when its body is destroyed.
+    // Keep the registry lifecycle explicit so removed bodies are never reset.
+    return () => register(dieIndex, null);
+  }, [dieIndex, register]);
 
   useEffect(() => {
-    if (rollRequest === processedRollRequest.current) return;
-    processedRollRequest.current = rollRequest;
-
-    const die = body.current;
-    if (!die) return;
-
-    die.setTranslation(
-      {
-        x: initialPosition[0] + randomSigned(0.08, 0.48),
-        y: 3.2 + dieIndex * 0.18 + Math.random() * 0.55,
-        z: initialPosition[2] + randomSigned(0.08, 0.48),
-      },
-      true,
-    );
-    die.setRotation(
-      {
-        x: randomSigned(0.08, 0.42),
-        y: randomSigned(0.08, 0.42),
-        z: randomSigned(0.08, 0.42),
-        w: 1,
-      },
-      true,
-    );
-    die.setLinvel({ x: 0, y: 0, z: 0 }, true);
-    die.setAngvel({ x: 0, y: 0, z: 0 }, true);
-    die.wakeUp();
-    die.applyImpulse(
-      {
-        x: randomSigned(0.9, 2.2),
-        y: 3.8 + Math.random() * 1.35,
-        z: randomSigned(0.8, 2),
-      },
-      true,
-    );
-    die.applyTorqueImpulse(
-      {
-        x: randomSigned(2.5, 5.5),
-        y: randomSigned(2.2, 5.2),
-        z: randomSigned(2.5, 5.5),
-      },
-      true,
-    );
-    isRolling.current = true;
-    visual.current?.impact([0, 1, 0], 0.2);
-    onRollStart(dieIndex);
-  }, [dieIndex, initialPosition, onRollStart, rollRequest]);
-
-  useEffect(
-    () => () => {
+    if (body.current) resetBody(body.current, dieIndex, diceCount);
+    return () => {
       document.body.style.cursor = '';
-    },
-    [],
-  );
+    };
+  }, [dieIndex, diceCount]);
 
-  const handleClick = (event: ThreeEvent<MouseEvent>) => {
-    const die = body.current;
-    if (!die) return;
+  useBeforePhysicsStep(() => {
+    const v = body.current?.linvel();
+    speedBeforeStep.current = v ? Math.hypot(v.x, v.y, v.z) : 0;
+  });
 
-    event.stopPropagation();
-    const translation = die.translation();
-    const rotation = die.rotation();
-    scratchPosition.current.set(translation.x, translation.y, translation.z);
-    scratchQuaternion.current
-      .set(rotation.x, rotation.y, rotation.z, rotation.w)
-      .invert();
-    scratchDirection.current
-      .copy(event.point)
-      .sub(scratchPosition.current)
-      .applyQuaternion(scratchQuaternion.current)
+  const toLocal = (v: Vector3) => {
+    const q = body.current!.rotation();
+    return v
+      .applyQuaternion(quaternion.current.set(q.x, q.y, q.z, q.w).invert())
       .normalize();
-    visual.current?.impact(
-      [
-        scratchDirection.current.x,
-        scratchDirection.current.y,
-        scratchDirection.current.z,
-      ],
-      0.42,
-    );
-    onDieTap(dieIndex);
   };
-
-  const handleCollision = ({ manifold, flipped }: CollisionEnterPayload) => {
-    const velocity = body.current?.linvel();
-    const speed = velocity ? Math.hypot(velocity.x, velocity.y, velocity.z) : 2;
-    const normal = manifold.normal();
-    scratchDirection.current.set(normal.x, normal.y, normal.z);
-    if (flipped) scratchDirection.current.negate();
-    const localDirection = directionInDieSpace(scratchDirection.current);
-    visual.current?.impact(
-      [localDirection.x, localDirection.y, localDirection.z],
-      Math.min(0.56, 0.14 + speed * 0.035),
+  const handleClick = (event: ThreeEvent<MouseEvent>) => {
+    if (!body.current) return;
+    event.stopPropagation();
+    const p = body.current.translation();
+    const local = toLocal(
+      direction.current.copy(event.point).sub(p as Vector3),
     );
-    onDieImpact(dieIndex, speed);
+    visual.current?.impact([local.x, local.y, local.z], 0.62);
+    onDieTap();
+  };
+  const handleCollision = ({ manifold, flipped }: CollisionEnterPayload) => {
+    if (!body.current) return;
+    const n = manifold.normal();
+    const local = toLocal(
+      direction.current.set(n.x, n.y, n.z).multiplyScalar(flipped ? -1 : 1),
+    );
+    const speed = speedBeforeStep.current;
+    visual.current?.impact(
+      [local.x, local.y, local.z],
+      Math.min(0.58, speed * 0.045),
+    );
+    onDieImpact(speed);
   };
 
   return (
@@ -184,23 +97,26 @@ export function RigidDie({
       colliders={false}
       position={initialPosition}
       canSleep
-      mass={1.15}
-      friction={0.78}
-      restitution={0.24}
-      linearDamping={0.28}
-      angularDamping={0.38}
       ccd
+      linearDamping={physics.linearDamping}
+      angularDamping={physics.angularDamping}
       onCollisionEnter={handleCollision}
-      onSleep={() => {
-        if (!isRolling.current || !body.current) return;
-        isRolling.current = false;
-        onSettled(dieIndex, upwardFaceValue(body.current.rotation()));
-      }}
     >
-      <CuboidCollider args={[0.86, 0.86, 0.86]} />
+      <RoundCuboidCollider
+        args={[
+          DIE_HALF_EXTENT - COLLIDER_RADIUS,
+          DIE_HALF_EXTENT - COLLIDER_RADIUS,
+          DIE_HALF_EXTENT - COLLIDER_RADIUS,
+          COLLIDER_RADIUS,
+        ]}
+        mass={physics.mass}
+        friction={physics.friction}
+        restitution={physics.restitution}
+      />
       <JellyDieVisual
         ref={visual}
         jellyStyle={jellyStyle}
+        reducedMotion={reducedMotion}
         onClick={handleClick}
         onPointerOver={(event) => {
           event.stopPropagation();

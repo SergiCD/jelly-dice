@@ -13,21 +13,21 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Jelly Dice — Physics Prototype',
+  title: 'jelly. — Chance has texture.',
   description:
-    'A tactile WebGL jelly die powered by React Three Fiber and Rapier physics.',
+    'Seven materials. Six dice. An interactive experiment in matter and chance.',
   icons: { icon: '/favicon.svg' },
   openGraph: {
-    title: 'Jelly Dice — Physics Prototype',
+    title: 'jelly. — Chance has texture.',
     description:
-      'A tactile WebGL jelly die powered by React Three Fiber and Rapier physics.',
+      'Seven materials. Six dice. An interactive experiment in matter and chance.',
     images: [{ url: '/og.png', width: 1680, height: 941, alt: 'Jelly Dice' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Jelly Dice — Physics Prototype',
+    title: 'jelly. — Chance has texture.',
     description:
-      'A tactile WebGL jelly die powered by React Three Fiber and Rapier physics.',
+      'Seven materials. Six dice. An interactive experiment in matter and chance.',
     images: ['/og.png'],
   },
 };
