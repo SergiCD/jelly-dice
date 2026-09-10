@@ -26,7 +26,7 @@ No es un generador de azar certificado ni está pensado para apuestas.
 
 ## Arranque rápido
 
-Requisitos: Node.js **22.13 o superior**, npm y un navegador con WebGL y aceleración gráfica.
+Requisitos: Node.js **22.x (desde 22.13)**, npm y un navegador con WebGL y aceleración gráfica.
 Las versiones reproducibles de las dependencias están en [package-lock.json](package-lock.json).
 
 ```sh
@@ -133,6 +133,14 @@ a `null` (Other): esta aplicación usa vinext, no el build estándar de Next.js.
 En Vercel, la **Root Directory debe ser la raíz del repositorio**, sin subcarpeta.
 Con la integración Git conectada y `main` como rama de producción, cada push a
 esa rama inicia un despliegue en Vercel; no publica en Sites.
+
+Node está limitado a la rama 22 para evitar cambios automáticos de versión mayor
+en Vercel. Antes de publicar cambios de dependencias, validar `npm ci` desde una
+copia limpia, sin `node_modules`. Si falla por un lockfile desincronizado, reparar
+`package-lock.json` con `npm install --package-lock-only`, usando la versión de npm
+del despliegue, y versionarlo. No sustituir la instalación reproducible de Vercel
+por `npm install`. La reparación de septiembre de 2026 se comprobó con npm 11.6.2
+y 12.0.2; con este último también se ejecutaron la instalación limpia y el build.
 
 El script configura `JELLY_DEPLOY_TARGET=vercel` solo para su proceso de compilación;
 no hace falta añadir esa variable en el panel. Exporta el HTML y los recursos y
