@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next';
 
-const nextConfig: NextConfig =
-  process.env.JELLY_DEPLOY_TARGET === 'vercel' ? { output: 'export' } : {};
+// The site is a static export: the physics and the 3D scene run in the browser.
+const nextConfig: NextConfig = { output: 'export' };
 
 export default nextConfig;

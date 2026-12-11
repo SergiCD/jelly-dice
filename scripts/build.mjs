@@ -8,22 +8,21 @@ const cli = fileURLToPath(
 );
 const result = spawnSync(process.execPath, [cli, 'build'], {
   cwd: projectRoot,
-  env: { ...process.env, JELLY_DEPLOY_TARGET: 'vercel' },
   stdio: 'inherit',
 });
 if (result.error) throw result.error;
 if (result.status !== 0) process.exit(result.status ?? 1);
 if (!existsSync(new URL('../dist/client/index.html', import.meta.url))) {
   throw new Error(
-    'Vercel export is missing dist/client/index.html; refusing to deploy an empty site.',
+    'The build is missing dist/client/index.html; refusing to deploy an empty site.',
   );
 }
-// Catch the original failure and missing entry assets before Vercel says Ready.
+// Fail the build if the page or its scripts are missing, so Vercel never publishes an empty site.
 const output = new URL('../dist/client/', import.meta.url);
 const html = readFileSync(new URL('index.html', output), 'utf8');
 if (!html.includes('Chance has') || !html.includes('<script')) {
   throw new Error(
-    'Vercel export is missing the application or its client entry.',
+    'The build is missing the application or its client entry.',
   );
 }
 const assets = new Set(
@@ -39,5 +38,5 @@ for (const asset of assets) {
   }
 }
 console.log(
-  'Vercel export verified: index.html and ' + assets.size + ' entry assets.',
+  'Build verified: index.html and ' + assets.size + ' entry assets.',
 );
